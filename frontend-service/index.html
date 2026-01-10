@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TIX-EVENT | Platform Tiket</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        body { background-color: #f0f2f5; font-family: 'Segoe UI', sans-serif; }
+        
+        .auth-container { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%); }
+        .auth-card { width: 100%; max-width: 400px; border-radius: 15px; border: none; box-shadow: 0 10px 25px rgba(0,0,0,0.2); }
+        .hidden { display: none !important; }
+
+        .navbar { background: #1e3c72; }
+        .event-card { border: none; border-radius: 12px; transition: transform 0.2s; overflow: hidden; box-shadow: 0 4px 6px rgba(0,0,0,0.05); }
+        .event-card:hover { transform: translateY(-5px); box-shadow: 0 10px 15px rgba(0,0,0,0.1); }
+        .stock-badge { background-color: #eef2ff; color: #4f46e5; padding: 5px 10px; border-radius: 20px; font-size: 0.8rem; font-weight: 600; }
+        .event-price { color: #1e3c72; font-weight: 700; font-size: 1.2rem; }
+    </style>
+</head>
+<body>
+
+<div id="auth-view" class="auth-container">
+    <div class="card auth-card">
+        <div class="card-header bg-white text-center pt-4 border-0">
+            <h3 id="form-title" class="fw-bold" style="color: #1e3c72;">TIX-EVENT</h3>
+            <p class="text-muted small">Masuk untuk transaksi</p>
+        </div>
+        <div class="card-body p-4">
+            <form id="login-form" onsubmit="handleLogin(event)">
+                <div class="mb-3"><input type="email" id="login-email" class="form-control" placeholder="Email" required></div>
+                <div class="mb-3"><input type="password" id="login-password" class="form-control" placeholder="Password" required></div>
+                <button type="submit" class="btn btn-primary w-100" style="background: #1e3c72;">Masuk</button>
+                <div id="login-msg" class="text-center mt-2 text-danger small"></div>
+                <p class="text-center mt-3 small">Belum punya akun? <a href="#" onclick="toggleAuth('register')">Daftar</a></p>
+            </form>
+            <form id="register-form" class="hidden" onsubmit="handleRegister(event)">
+                <div class="mb-3"><input type="text" id="reg-name" class="form-control" placeholder="Nama Lengkap" required></div>
+                <div class="mb-3"><input type="email" id="reg-email" class="form-control" placeholder="Email" required></div>
+                <div class="mb-3"><input type="password" id="reg-password" class="form-control" placeholder="Password" required></div>
+                <button type="submit" class="btn btn-success w-100">Daftar Akun</button>
+                <div id="reg-msg" class="text-center mt-2 small"></div>
+                <p class="text-center mt-3 small">Sudah punya akun? <a href="#" onclick="toggleAuth('login')">Login</a></p>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div id="dashboard-view" class="dashboard-container hidden">
+    <nav class="navbar navbar-dark px-4 shadow-sm mb-4">
+        <a class="navbar-brand fw-bold" href="#">TIX-EVENT <span class="badge bg-warning text-dark ms-2">BETA</span></a>
+        <div class="d-flex align-items-center text-white">
+            <span class="me-3">Halo, <b id="user-display">User</b></span>
+            <button onclick="logout()" class="btn btn-outline-light btn-sm">Logout</button>
+        </div>
+    </nav>
+
+    <div class="container">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h2>🔥 Katalog Event</h2>
+            <button onclick="loadEvents()" class="btn btn-light btn-sm"><i class="fas fa-sync"></i> Refresh</button>
+        </div>
+
+        <div class="row mb-4">
+            <div class="col-md-4">
+                <div class="input-group">
+                    <span class="input-group-text bg-white border-end-0"><i class="fas fa-filter text-primary"></i></span>
+                    <select id="category-filter" class="form-select border-start-0 ps-0" onchange="filterEvents()">
+                        <option value="ALL">Tampilkan Semua Kategori</option>
+                        <option value="Konser">🎵 Konser Musik</option>
+                        <option value="Seminar">🎓 Seminar & Workshop</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+
+        <div id="event-list" class="row g-4"></div>
+    </div>
+</div>
+
+<div class="modal fade" id="checkoutModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title">Formulir Pembelian</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="modal-event-id">
+                <div class="alert alert-info py-2 small">Tiket: <b id="modal-event-name">Event</b></div>
+                <div class="mb-3"><label>Nama Pemesan</label><input type="text" id="cust-name" class="form-control"></div>
+                <div class="mb-3"><label>No. WhatsApp</label><input type="tel" id="cust-phone" class="form-control"></div>
+                <div class="mb-3">
+                    <label>Metode Pembayaran</label>
+                    <select id="payment-method" class="form-select">
+                        <option value="QRIS">QRIS (Scan Barcode)</option>
+                        <option value="VIRTUAL_ACCOUNT">Virtual Account Bank</option>
+                        <option value="CREDIT_CARD">Kartu Kredit</option>
+                    </select>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
+                <button type="button" onclick="submitOrder()" class="btn btn-primary" id="btn-confirm-pay">Bayar Sekarang</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+
+<script>
+    const AUTH_API = 'http://localhost:3001/auth';
+    const EVENT_API = 'http://localhost:3002/events';
+    const ORDER_API = 'http://localhost:3003/orders';
+    
+    function toggleAuth(mode) {
+        document.getElementById('login-form').classList.toggle('hidden', mode === 'register');
+        document.getElementById('register-form').classList.toggle('hidden', mode !== 'register');
+    }
+
+    async function handleLogin(e) {
+        e.preventDefault();
+        const email = document.getElementById('login-email').value;
+        const password = document.getElementById('login-password').value;
+        try {
+            const res = await fetch(`${AUTH_API}/login`, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({email, password}) });
+            const data = await res.json();
+            if(res.ok) { localStorage.setItem('token', data.token); localStorage.setItem('user', JSON.stringify(data.user)); checkSession(); }
+            else { document.getElementById('login-msg').innerText = data.error; }
+        } catch(err) { console.error(err); }
+    }
+
+    async function handleRegister(e) {
+        e.preventDefault();
+        const name = document.getElementById('reg-name').value;
+        const email = document.getElementById('reg-email').value;
+        const password = document.getElementById('reg-password').value;
+        try {
+            const res = await fetch(`${AUTH_API}/register`, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({name, email, password}) });
+            if(res.ok) { alert("Register Sukses!"); toggleAuth('login'); }
+        } catch(err) { console.error(err); }
+    }
+
+    function logout() { localStorage.clear(); checkSession(); }
+
+    function checkSession() {
+        const token = localStorage.getItem('token');
+        const user = JSON.parse(localStorage.getItem('user'));
+        const authView = document.getElementById('auth-view');
+        const dashView = document.getElementById('dashboard-view');
+
+        if(token && user) {
+            authView.classList.add('hidden');
+            dashView.classList.remove('hidden');
+            document.getElementById('user-display').innerText = user.name;
+            loadEvents(); 
+        } else {
+            authView.classList.remove('hidden');
+            dashView.classList.add('hidden');
+        }
+    }
+
+    
+    function filterEvents() {
+        const category = document.getElementById('category-filter').value;
+        loadEvents(category); 
+    }
+
+    async function loadEvents(category = 'ALL') {
+        const listDiv = document.getElementById('event-list');
+        listDiv.innerHTML = '<div class="text-center w-100 py-5"><div class="spinner-border text-primary"></div><p>Memuat data...</p></div>';
+
+        try {
+            const url = category === 'ALL' ? EVENT_API : `${EVENT_API}?category=${category}`;
+            
+            const res = await fetch(url);
+            const events = await res.json();
+
+            listDiv.innerHTML = '';
+
+            if (events.length === 0) {
+                listDiv.innerHTML = `<div class="col-12 text-center py-5 text-muted">Tidak ada event di kategori <b>${category}</b>.</div>`;
+                return;
+            }
+
+            events.forEach(event => {
+                const priceStr = event.price == 0 ? "GRATIS" : new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR' }).format(event.price);
+                const isSoldOut = event.stock < 1;
+                
+                let catBadge = 'bg-secondary';
+                if(event.category === 'Konser') catBadge = 'bg-info text-dark';
+                if(event.category === 'Seminar') catBadge = 'bg-warning text-dark';
+
+                listDiv.innerHTML += `
+                <div class="col-md-4">
+                    <div class="card event-card h-100">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between mb-2">
+                                <span class="badge ${catBadge}">${event.category}</span>
+                                <span class="stock-badge ${isSoldOut?'bg-danger text-white':''}">Sisa: ${event.stock}</span>
+                            </div>
+                            <h5 class="fw-bold">${event.name}</h5>
+                            <p class="small text-muted mb-2">${new Date(event.date).toLocaleDateString()}</p>
+                            <h5 class="event-price my-3">${priceStr}</h5>
+                            <button onclick="openCheckout('${event.id}', '${event.name}')" 
+                                class="btn w-100 ${isSoldOut ? 'btn-secondary' : 'btn-primary'}" 
+                                ${isSoldOut ? 'disabled' : ''}>
+                                ${isSoldOut ? 'Sold Out' : 'Beli Tiket'}
+                            </button>
+                        </div>
+                    </div>
+                </div>`;
+            });
+
+        } catch (err) {
+            console.error(err);
+            listDiv.innerHTML = '<div class="alert alert-danger w-100">Gagal mengambil data dari Event Service.</div>';
+        }
+    }
+
+    const checkoutModal = new bootstrap.Modal(document.getElementById('checkoutModal'));
+    
+    function openCheckout(id, name) {
+        document.getElementById('modal-event-id').value = id;
+        document.getElementById('modal-event-name').innerText = name;
+        const user = JSON.parse(localStorage.getItem('user'));
+        if(user) document.getElementById('cust-name').value = user.name;
+        checkoutModal.show();
+    }
+
+    async function submitOrder() {
+        const token = localStorage.getItem('token');
+        const eventId = document.getElementById('modal-event-id').value;
+        const custName = document.getElementById('cust-name').value;
+        const custPhone = document.getElementById('cust-phone').value;
+        const paymentMethod = document.getElementById('payment-method').value;
+        const btn = document.getElementById('btn-confirm-pay');
+        const category = document.getElementById('category-filter').value;
+
+        if(!custName || !custPhone) { alert("Lengkapi data!"); return; }
+
+        btn.disabled = true; btn.innerText = "Memproses...";
+        try {
+            const res = await fetch(ORDER_API, {
+                method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                body: JSON.stringify({ eventId, qty: 1, customerName: custName, customerPhone: custPhone, paymentMethod })
+            });
+            const data = await res.json();
+            if(res.ok) {
+                checkoutModal.hide();
+                alert(`✅ SUKSES! Order ID: ${data.orderId}`);
+                loadEvents(category); 
+            } else { alert("❌ Gagal: " + data.error); }
+        } catch(err) { alert("Error koneksi"); }
+        finally { btn.disabled = false; btn.innerText = "Bayar Sekarang"; }
+    }
+
+    checkSession();
+</script>
+</body>
+</html>

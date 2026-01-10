@@ -1,0 +1,90 @@
+version: '3.8'
+
+services:
+  # --- DATABASE SERVICE ---
+  mysql-db:
+    image: mysql:8.0
+    container_name: tix-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_USER: user
+      MYSQL_PASSWORD: password
+    ports:
+      - "3307:3306"
+    volumes:
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql
+      - mysql_data:/var/lib/mysql
+    networks:
+      - tix-network
+
+  # --- AUTH SERVICE (Node.js) ---
+  auth-service:
+    build: ./auth-service
+    container_name: tix-auth
+    ports:
+      - "3001:3001"
+    environment:
+      - DB_HOST=mysql-db
+      - DB_USER=user
+      - DB_PASS=password
+      - DB_NAME=auth_db
+      - PORT=3001
+      - JWT_SECRET=rahasia_negara
+    depends_on:
+      - mysql-db
+    networks:
+      - tix-network
+
+  # --- EVENT SERVICE (Node.js) ---
+  event-service:
+    build: ./event-service
+    container_name: tix-event
+    ports:
+      - "3002:3002"
+    environment:
+      - DB_HOST=mysql-db
+      - DB_USER=user
+      - DB_PASS=password
+      - DB_NAME=event_db
+      - PORT=3002
+    depends_on:
+      - mysql-db
+    networks:
+      - tix-network
+
+  # --- ORDER SERVICE (Node.js) ---
+  order-service:
+    build: ./order-service
+    container_name: tix-order
+    ports:
+      - "3003:3003"
+    environment:
+      - DB_HOST=mysql-db
+      - DB_USER=user
+      - DB_PASS=password
+      - DB_NAME=order_db
+      - PORT=3003
+      - AUTH_SERVICE_URL=http://auth-service:3001
+      - EVENT_SERVICE_URL=http://event-service:3002
+    depends_on:
+      - mysql-db
+    networks:
+      - tix-network
+
+  # --- FRONTEND SERVICE (Web) ---
+  frontend-service:
+    image: nginx:alpine
+    container_name: tix-frontend
+    ports:
+      - "8080:80"
+    volumes:
+      - ./frontend-service:/usr/share/nginx/html
+    networks:
+      - tix-network
+
+networks:
+  tix-network:
+    driver: bridge
+
+volumes:
+  mysql_data:
